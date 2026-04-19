@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SportZone – Gear Up &amp; Play</title>
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"/>
+
+  <!-- External Stylesheet -->
+  <link rel="stylesheet" href="style.css"/>
+
+  <!-- Firebase SDK (ES Module) -->
+  <script type="module">
+    import { initializeApp }
+      from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import {
+      getAuth, createUserWithEmailAndPassword,
+      signInWithEmailAndPassword, signOut, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import {
+      getFirestore, collection, addDoc,
+      getDocs, query, where, orderBy, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    /* ===== FIREBASE CONFIG – replace with YOUR project values ===== */
+   const firebaseConfig = {
+  apiKey: "AIzaSyBCdc8RT7pyaLISvRrx3P55Kvtjx8X0xMg",
+  authDomain: "sports-web-faddb.firebaseapp.com",
+  projectId: "sports-web-faddb",
+  storageBucket: "sports-web-faddb.firebasestorage.app",
+  messagingSenderId: "159493916321",
+  appId: "1:159493916321:web:d0d30bea7f73f32fef12e0"
+};
+    /* ============================================================== */
+
+    const app  = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db   = getFirestore(app);
+
+    /* Expose Firebase helpers to global JS */
+    window._fb = {
+      auth, db,
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged,
+      collection, addDoc, getDocs, query, where, orderBy, serverTimestamp
+    };
+  </script>
+</head>
+
+<body>
+
+  <!-- ================================================================
+       AUTH PAGE  (shown first to unauthenticated users)
+       ================================================================ -->
+  <div id="auth-page" class="page active">
+    <div class="auth-wrap">
+
+      <!-- Brand -->
+      <div class="brand">Sport<span>Zone</span></div>
+      <p class="tagline">⚡ Premium sports gear, delivered fast</p>
+
+      <!-- Card -->
+      <div class="auth-box">
+
+        <!-- Tab Switcher -->
+        <div class="tabs">
+          <button class="tab-btn active" id="tab-login"    onclick="switchTab('login')">Sign In</button>
+          <button class="tab-btn"        id="tab-register" onclick="switchTab('register')">Register</button>
+        </div>
+
+        <!-- SIGN IN FORM -->
+        <div id="form-login">
+          <div class="form-group">
+            <label for="li-email">Email Address</label>
+            <input type="email" id="li-email" placeholder="you@example.com"/>
+          </div>
+          <div class="form-group">
+            <label for="li-pass">Password</label>
+            <input type="password" id="li-pass" placeholder="••••••••"/>
+          </div>
+          <button class="btn-primary" onclick="doLogin()">Sign In →</button>
+          <div class="err-msg" id="li-err"></div>
+        </div>
+
+        <!-- REGISTER FORM -->
+        <div id="form-register" class="hidden">
+          <div class="form-group">
+            <label for="rg-name">Full Name</label>
+            <input type="text" id="rg-name" placeholder="Your name"/>
+          </div>
+          <div class="form-group">
+            <label for="rg-email">Email Address</label>
+            <input type="email" id="rg-email" placeholder="you@example.com"/>
+          </div>
+          <div class="form-group">
+            <label for="rg-pass">Password</label>
+            <input type="password" id="rg-pass" placeholder="Min 6 characters"/>
+          </div>
+          <button class="btn-primary" onclick="doRegister()">Create Account →</button>
+          <div class="err-msg" id="rg-err"></div>
+          <div class="ok-msg"  id="rg-ok"></div>
+        </div>
+
+      </div><!-- /.auth-box -->
+    </div><!-- /.auth-wrap -->
+  </div><!-- /#auth-page -->
+
+
+  <!-- ================================================================
+       DASHBOARD PAGE  (shown after login)
+       ================================================================ -->
+  <div id="dash-page" class="page">
+
+    <!-- NAV BAR -->
+    <nav>
+      <div class="nav-brand">Sport<span>Zone</span></div>
+      <div class="nav-center">
+        <input type="text" id="search-input" placeholder="Search products..." oninput="searchProducts()">
+      </div>
+      <div class="nav-right">
+        <div class="user-chip" id="user-chip">Guest</div>
+        <button class="nav-btn" onclick="showPage('dash-page')">Home</button>
+        <button class="nav-btn" onclick="showPage('profile-page')">Profile</button>
+        <button class="nav-btn" onclick="showPage('orders-page')">Orders</button>
+        <button class="cart-btn" onclick="toggleCart()">
+          <i class="fas fa-shopping-cart"></i> Cart
+          <span class="cart-count" id="cart-count">0</span>
+        </button>
+        <button class="signout-btn" onclick="doSignOut()">Sign Out</button>
+      </div>
+    </nav>
+
+    <!-- HERO BANNER -->
+    <div class="hero">
+      <h1>Gear Up for <em>Greatness.</em></h1>
+      <p>Choose your sport below and explore premium equipment crafted for champions.</p>
+    </div>
+
+    <!-- SPORTS SELECTION -->
+    <div class="section">
+      <div class="section-title">Choose Your <span>Sport</span></div>
+      <div class="sports-grid" id="sports-grid">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+
+    <!-- PRODUCTS (hidden until a sport is selected) -->
+    <div id="products-section" class="hidden">
+      <button class="back-btn" onclick="goBack()">← Back to Sports</button>
+      <div class="section-title" id="prod-title">Sport <span>Gear</span></div>
+      <div class="products-grid" id="products-grid">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+
+  </div><!-- /#dash-page -->
+
+
+  <!-- ================================================================
+       PROFILE PAGE
+       ================================================================ -->
+  <div id="profile-page" class="page">
+    <div class="container">
+      <h1>My Profile</h1>
+      <div class="profile-card">
+        <div class="form-group">
+          <label for="profile-name">Full Name</label>
+          <input type="text" id="profile-name" placeholder="Your name">
+        </div>
+        <div class="form-group">
+          <label for="profile-email">Email</label>
+          <input type="email" id="profile-email" placeholder="your@email.com" readonly>
+        </div>
+        <div class="form-group">
+          <label for="profile-phone">Phone</label>
+          <input type="tel" id="profile-phone" placeholder="Your phone number">
+        </div>
+        <div class="form-group">
+          <label for="profile-address">Address</label>
+          <textarea id="profile-address" placeholder="Your address"></textarea>
+        </div>
+        <button class="btn-primary" onclick="saveProfile()">Save Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       ORDERS PAGE
+       ================================================================ -->
+  <div id="orders-page" class="page">
+    <div class="container">
+      <button class="back-btn" onclick="showPage('dash-page')">← Back to Home</button>
+      <h1>My Orders</h1>
+      <div id="orders-list">
+        <!-- Orders will be loaded here -->
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ================================================================
+       CART DRAWER
+       ================================================================ -->
+  <div class="overlay" id="cart-overlay" onclick="handleOverlayClick(event)">
+    <div class="cart-drawer">
+
+      <div class="cart-header">
+        <h2>🛒 Your Cart</h2>
+        <button class="close-btn" onclick="toggleCart()">✕</button>
+      </div>
+
+      <div class="cart-items" id="cart-items">
+        <!-- Populated by JS -->
+      </div>
+
+      <div class="cart-footer">
+        <div class="checkout-section">
+          <div class="checkout-header">
+            <div>
+              <h3>Secure Checkout</h3>
+              <p>Review delivery, contact and payment details before confirming your order.</p>
+            </div>
+            <span class="checkout-pill"><i class="fas fa-lock"></i> Secure</span>
+          </div>
+          <div class="checkout-summary">
+            <div class="summary-label">Order Summary</div>
+            <div class="summary-row"><span>Items</span><span id="summary-item-count">0 items</span></div>
+            <div class="summary-row"><span>Shipping</span><span>Free</span></div>
+          </div>
+          <div class="checkout-field">
+            <label for="delivery-address">Delivery Address</label>
+            <input type="text" id="delivery-address" placeholder="Enter delivery address" required>
+          </div>
+          <div class="checkout-field">
+            <label for="phone-number">Phone Number</label>
+            <input type="tel" id="phone-number" placeholder="Enter phone number" required>
+          </div>
+          <div class="checkout-field">
+            <label for="payment-method">Payment Method</label>
+            <select id="payment-method">
+              <option value="card">Credit/Debit Card</option>
+              <option value="upi">UPI</option>
+              <option value="cod">Cash on Delivery</option>
+            </select>
+          </div>
+        </div>
+        <div class="total-row">
+          <span class="total-label">Total Amount</span>
+          <span class="total-val" id="cart-total">₹0</span>
+        </div>
+        <button class="order-btn order-btn-inline confirm-btn" id="confirm-order-btn" onclick="placeOrder()" disabled>
+          ✅ Confirm Order
+        </button>
+      </div>
+
+    </div><!-- /.cart-drawer -->
+  </div><!-- /.overlay -->
+
+
+  <!-- ================================================================
+       ORDER SUCCESS POPUP
+       ================================================================ -->
+  <div id="order-success">
+    <div class="success-box">
+      <div class="success-icon"><i class="fas fa-trophy"></i></div>
+      <h2>Order Placed!</h2>
+      <p>Your gear is on its way. Get ready to play like a champion.<br>Your order has been saved.</p>
+      <button class="btn-continue" onclick="closeSuccess()">Continue Shopping</button>
+    </div>
+  </div>
+
+
+  <!-- ================================================================
+       TOAST NOTIFICATION
+       ================================================================ -->
+  <div id="toast"></div>
+
+
+  <!-- ================================================================
+       JAVASCRIPT
+       ================================================================ -->
+  <script>
+
+    /* ========================= DATA ========================= */
+    const sportsData = [
+      { id: 'cricket',    name: 'Cricket',    icon: 'fas fa-baseball-ball' },
+      { id: 'football',   name: 'Football',   icon: 'fas fa-futbol' },
+      { id: 'basketball', name: 'Basketball', icon: 'fas fa-basketball-ball' },
+      { id: 'badminton',  name: 'Badminton',  icon: 'fas fa-table-tennis-paddle-ball' },
+      { id: 'volleyball', name: 'Volleyball', icon: 'fas fa-volleyball-ball' },
+      { id: 'gym',        name: 'Gym / Fit',  icon: 'fas fa-dumbbell' },
+    ];
+
+    const productsData = {
+      cricket: [
+        { id:'c1', name:'Pro Cricket Bat',        img:'https://i.pinimg.com/736x/d0/f9/50/d0f95074a68127016829ecaa11c9d000.jpg', price:2499, desc:'Full cane handle, Grade A English willow, 2.8 lbs', rating:4.5, reviews:120 },
+        { id:'c2', name:'Cricket Ball (Leather)',  img:'https://i.pinimg.com/1200x/47/24/2f/47242fa6c6547bba63dfd7672ea71f2c.jpg', price:349,  desc:'Hand-stitched 5-layer leather, cork core', rating:4.2, reviews:85 },
+        { id:'c3', name:'Batting Gloves',          img:'https://i.pinimg.com/736x/a9/c7/ae/a9c7ae864e22d6d6044fb04271b63bb5.jpg', price:899,  desc:'Foam-padded fingers, breathable mesh back', rating:4.3, reviews:95 },
+        { id:'c5', name:'Leg Pads',               img:'https://i.pinimg.com/1200x/4b/06/18/4b061815683910702d6c40dd68403b1d.jpg', price:1199, desc:'Lightweight fibre, velcro straps, junior/senior', rating:4.1, reviews:75 },
+        { id:'c6', name:'Cricket Kit Bag',         img:'https://i.pinimg.com/736x/94/50/19/9450192ce52ba876267135ad3aa62464.jpg', price:1999, desc:'Waterproof, separate bat sleeve, wheeled', rating:4.6, reviews:140 },
+        { id:'c4', name:'Cricket Helmet',          img:'https://i.pinimg.com/1200x/2b/38/17/2b38170245e2811c15eca0e7d2ea43a9.jpg', price:1499, desc:'Grill guard, foam padding, adjustable', rating:4.4, reviews:110 },
+      ],
+      football: [
+        { id:'f1', name:'Match Football (Size 5)', img:'https://images.unsplash.com/photo-1574623452334-1e0ac2b3ccb4?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=8', price:799,  desc:'32-panel thermobonded, FIFA approved', rating:4.7, reviews:200 },
+        { id:'f2', name:'Football Boots',          img:'https://images.unsplash.com/photo-1542291026-7eec264c27ff?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:2299, desc:'Synthetic upper, moulded studs, EU 36–45', rating:4.5, reviews:160 },
+        { id:'f3', name:'Goalkeeper Gloves',       img:'https://images.unsplash.com/photo-1578662996442-48f60103fc96?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:699,  desc:'Latex palm, finger save spines', rating:4.3, reviews:90 },
+        { id:'f4', name:'Training Cones (20)',      img:'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:299,  desc:'Bright orange, stackable, durable PVC', rating:4.0, reviews:65 },
+        { id:'f5', name:'Shin Guards',             img:'https://images.unsplash.com/photo-1584464491033-06628f3a6b7b?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:449,  desc:'EVA foam, compression sleeve included', rating:4.2, reviews:80 },
+        { id:'f6', name:'Football Jersey',         img:'https://images.unsplash.com/photo-1522778119026-d647f0596c20?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:799,  desc:'Dri-fit polyester, sublimation print', rating:4.4, reviews:120 },
+      ],
+      basketball: [
+        { id:'b1', name:'Indoor Basketball',       img:'https://images.unsplash.com/photo-1578662996442-48f60103fc96?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:1299, desc:'Composite leather, size 7, FIBA approved', rating:4.6, reviews:180 },
+        { id:'b2', name:'Basketball Shoes',        img:'https://images.unsplash.com/photo-1542291026-7eec264c27ff?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:3499, desc:'High-top ankle support, zoom air cushion', rating:4.8, reviews:250 },
+        { id:'b3', name:'Portable Hoop',           img:'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:8999, desc:'Adjustable 7–10 ft, heavy base, shatter-proof board', rating:4.5, reviews:95 },
+        { id:'b4', name:'Basketball Jersey Set',   img:'https://images.unsplash.com/photo-1522778119026-d647f0596c20?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:1499, desc:'Jersey + shorts, quick-dry, numbers customizable', rating:4.3, reviews:110 },
+        { id:'b5', name:'Ball Pump + Needle',      img:'https://images.unsplash.com/photo-1584464491033-06628f3a6b7b?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:199,  desc:'Dual-action, pressure gauge included', rating:4.1, reviews:70 },
+        { id:'b6', name:'Knee Sleeve (pair)',       img:'https://images.unsplash.com/photo-1594736797933-d0401ba2fe65?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:599,  desc:'Compression knit, anti-slip silicone band', rating:4.2, reviews:85 },
+      ],
+      
+      badminton: [
+        { id:'bd1', name:'Badminton Racket',        img:'https://images.unsplash.com/photo-1551698618-1dfe5d97d256?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:1299, desc:'Carbon shaft, 4U/G5, 85g, isometric head', rating:4.5, reviews:140 },
+        { id:'bd2', name:'Feather Shuttlecocks (6)',img:'https://images.unsplash.com/photo-1578662996442-48f60103fc96?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:599,  desc:'Goose feather, 75-speed, tournament grade', rating:4.3, reviews:110 },
+        { id:'bd3', name:'Badminton Shoes',         img:'https://images.unsplash.com/photo-1542291026-7eec264c27ff?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:2199, desc:'Non-marking sole, torsion control', rating:4.4, reviews:125 },
+        { id:'bd4', name:'Racket String',           img:'https://images.unsplash.com/photo-1584464491033-06628f3a6b7b?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:399,  desc:'Nylon multi-filament, 0.72 mm, 22 lbs', rating:4.2, reviews:90 },
+        { id:'bd5', name:'Grip Tape (3 pack)',      img:'https://images.unsplash.com/photo-1594736797933-d0401ba2fe65?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:249,  desc:'Sweat-absorbent towel grip', rating:4.0, reviews:65 },
+        { id:'bd6', name:'Carry Bag',               img:'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:799,  desc:'6-racket capacity, shoe compartment', rating:4.3, reviews:105 },
+      ],
+      
+      
+      volleyball: [
+        { id:'vb1', name:'Volleyball (Indoor)',     img:'https://images.unsplash.com/photo-1578662996442-48f60103fc96?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:999,  desc:'18-panel, FIVB approved, size 5', rating:4.4, reviews:125 },
+        { id:'vb2', name:'Knee Pads (pair)',        img:'https://images.unsplash.com/photo-1594736797933-d0401ba2fe65?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:599,  desc:'Dual-density foam, non-slip sleeve', rating:4.2, reviews:90 },
+        { id:'vb3', name:'Volleyball Shoes',        img:'https://images.unsplash.com/photo-1542291026-7eec264c27ff?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:2599, desc:'Gum sole, pivot point, forefoot flex', rating:4.5, reviews:135 },
+        { id:'vb4', name:'Net + Poles Set',         img:'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:3999, desc:'Adjustable height 7–8 ft, steel poles, bag included', rating:4.3, reviews:110 },
+        { id:'vb5', name:'Ball Cart (24 balls)',    img:'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:2199, desc:'Steel frame, wheels, foldable', rating:4.1, reviews:80 },
+        { id:'vb6', name:'VB Jersey Set',           img:'https://images.unsplash.com/photo-1522778119026-d647f0596c20?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:1299, desc:'Sublimated print, number + name customizable', rating:4.4, reviews:120 },
+      ],
+      
+      gym: [
+        { id:'g1', name:'Dumbbell Set (10 kg)',     img:'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:1999, desc:'Hex rubber coated, chrome handle', rating:4.5, reviews:150 },
+        { id:'g2', name:'Resistance Bands (5)',     img:'https://images.unsplash.com/photo-1584464491033-06628f3a6b7b?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:799,  desc:'5 levels 5–50 lbs, latex, anti-snap', rating:4.3, reviews:120 },
+        { id:'g3', name:'Yoga Mat',                 img:'https://images.unsplash.com/photo-1594736797933-d0401ba2fe65?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:699,  desc:'6mm thick, TPE, non-slip, carry strap', rating:4.4, reviews:130 },
+        { id:'g4', name:'Weight Belt',              img:'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:1199, desc:'Neoprene, velcro back support, M–XXL', rating:4.2, reviews:95 },
+        { id:'g5', name:'Foam Roller',              img:'https://images.unsplash.com/photo-1542291026-7eec264c27ff?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:599,  desc:'EVA, 33 cm, grid texture, high density', rating:4.1, reviews:80 },
+        { id:'g6', name:'Pull-up Bar (Doorway)',    img:'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80', price:1499, desc:'300 lbs capacity, foam grips, no screws', rating:4.6, reviews:165 },
+      ],
+    };
+
+    /* ========================= STATE ========================= */
+    let cart        = [];
+    let currentUser = null;
+
+    /* ========================= AUTH TABS ========================= */
+    function switchTab(tab) {
+      document.getElementById('tab-login').classList.toggle('active',    tab === 'login');
+      document.getElementById('tab-register').classList.toggle('active', tab === 'register');
+      document.getElementById('form-login').classList.toggle('hidden',    tab !== 'login');
+      document.getElementById('form-register').classList.toggle('hidden', tab !== 'register');
+    }
+
+    /* ========================= AUTH ACTIONS ========================= */
+    async function doLogin() {
+      const fb = window._fb;
+      if (!fb) { alert('Firebase not initialised — add your config!'); return; }
+      const email = document.getElementById('li-email').value.trim();
+      const pass  = document.getElementById('li-pass').value;
+      document.getElementById('li-err').textContent = '';
+      try {
+        await fb.signInWithEmailAndPassword(fb.auth, email, pass);
+      } catch (e) {
+        document.getElementById('li-err').textContent = friendlyError(e.code);
+      }
+    }
+
+    async function doRegister() {
+      const fb = window._fb;
+      if (!fb) { alert('Firebase not initialised — add your config!'); return; }
+      const name  = document.getElementById('rg-name').value.trim();
+      const email = document.getElementById('rg-email').value.trim();
+      const pass  = document.getElementById('rg-pass').value;
+      document.getElementById('rg-err').textContent = '';
+      document.getElementById('rg-ok').textContent  = '';
+      if (!name) { document.getElementById('rg-err').textContent = 'Enter your name'; return; }
+      try {
+        await fb.createUserWithEmailAndPassword(fb.auth, email, pass);
+        document.getElementById('rg-ok').textContent = '✅ Account created! Signing you in…';
+      } catch (e) {
+        document.getElementById('rg-err').textContent = friendlyError(e.code);
+      }
+    }
+
+    async function doSignOut() {
+      const fb = window._fb;
+      if (fb) await fb.signOut(fb.auth);
+      showPage('auth-page');
+    }
+
+    function friendlyError(code) {
+      const map = {
+        'auth/invalid-email':        'Invalid email address.',
+        'auth/user-not-found':       'No account with this email.',
+        'auth/wrong-password':       'Incorrect password.',
+        'auth/email-already-in-use': 'Email already registered.',
+        'auth/weak-password':        'Password must be at least 6 characters.',
+        'auth/too-many-requests':    'Too many attempts. Try later.',
+      };
+      return map[code] || 'Something went wrong. Try again.';
+    }
+
+    /* ========================= AUTH STATE LISTENER ========================= */
+    window.addEventListener('load', () => {
+      const fb = window._fb;
+      if (!fb) return;
+      fb.onAuthStateChanged(fb.auth, user => {
+        if (user) {
+          currentUser = user;
+          document.getElementById('user-chip').textContent = user.email.split('@')[0];
+          showPage('dash-page');
+          buildSports();
+        } else {
+          currentUser = null;
+          showPage('auth-page');
+        }
+      });
+    });
+
+    /* ========================= PAGE SWITCH ========================= */
+    function showPage(id) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      if (id === 'profile-page') loadProfile();
+      if (id === 'orders-page') loadOrders();
+    }
+
+    async function loadOrders() {
+      const container = document.getElementById('orders-list');
+      container.innerHTML = '<p class="loading-msg">Loading orders…</p>';
+      if (!currentUser) {
+        container.innerHTML = '<p class="empty-msg">Please sign in to view your orders.</p>';
+        return;
+      }
+
+      const fb = window._fb;
+      if (!fb) {
+        container.innerHTML = '<p class="empty-msg">Order history is unavailable right now.</p>';
+        return;
+      }
+
+      try {
+        const ordersRef = fb.collection(fb.db, 'orders');
+        const ordersQuery = fb.query(
+          ordersRef,
+          fb.where('userId', '==', currentUser.uid)
+        );
+        const snapshot = await fb.getDocs(ordersQuery);
+        if (snapshot.empty) {
+          container.innerHTML = '<p class="empty-msg">No orders yet. Add items to cart and place your first order.</p>';
+          return;
+        }
+
+        const orderedDocs = snapshot.docs.slice().sort((a, b) => {
+          const aTime = a.data().createdAt?.toMillis ? a.data().createdAt.toMillis() : 0;
+          const bTime = b.data().createdAt?.toMillis ? b.data().createdAt.toMillis() : 0;
+          return bTime - aTime;
+        });
+
+        container.innerHTML = orderedDocs.map(doc => {
+          const order = doc.data();
+          const date = order.createdAt && order.createdAt.toDate ? order.createdAt.toDate() : new Date();
+          const formattedDate = date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+          const items = (order.items || []).map(item => `${item.qty}× ${item.name}`).join(', ');
+          return `
+            <div class="order-card">
+              <div class="order-header">
+                <div>
+                  <div><strong>Order ID:</strong> ${doc.id}</div>
+                  <div class="order-status">${order.status || 'Placed'}</div>
+                </div>
+                <div>${formattedDate}</div>
+              </div>
+              <div class="order-items">${items}</div>
+              <div class="order-total">Total: ₹${order.total.toLocaleString('en-IN')}</div>
+              <div class="order-address">Delivery: ${order.address || 'N/A'}</div>
+              <div class="order-payment">Payment: ${order.paymentMethod || 'N/A'} • Phone: ${order.phone || 'N/A'}</div>
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        console.error('Failed to load orders:', e);
+        container.innerHTML = '<p class="empty-msg">Unable to load orders. Please try again later.</p>';
+      }
+    }
+
+    /* ========================= SPORTS GRID ========================= */
+    function buildSports() {
+      const grid = document.getElementById('sports-grid');
+      grid.innerHTML = sportsData.map(s => `
+        <div class="sport-card" onclick="selectSport('${s.id}','${s.name}')" id="sc-${s.id}">
+          <span class="sport-icon"><i class="${s.icon}"></i></span>
+          <div class="sport-name">${s.name}</div>
+        </div>
+      `).join('');
+    }
+
+    function selectSport(id, name) {
+      document.querySelectorAll('.sport-card').forEach(c => c.classList.remove('active'));
+      document.getElementById('sc-' + id).classList.add('active');
+      loadProducts(id, name);
+    }
+
+    /* ========================= PRODUCTS ========================= */
+    function loadProducts(sportId, sportName) {
+      const ps    = document.getElementById('products-section');
+      const pg    = document.getElementById('products-grid');
+      const pt    = document.getElementById('prod-title');
+      const icon  = sportsData.find(s => s.id === sportId)?.icon || '';
+      pt.innerHTML = `${icon} ${sportName} <span>Gear</span>`;
+      const items  = productsData[sportId] || [];
+      pg.innerHTML = items.map(p => `
+        <div class="product-card">
+          <div class="product-img">
+            <img src="${p.img}" alt="${p.name}" loading="lazy">
+          </div>
+          <div class="product-info">
+            <div class="product-name">${p.name}</div>
+            <div class="product-rating">
+              <span class="stars">${'★'.repeat(Math.floor(p.rating))}${'☆'.repeat(5-Math.floor(p.rating))}</span>
+              <span class="rating-val">${p.rating}</span>
+              <span class="reviews">(${p.reviews})</span>
+            </div>
+            <div class="product-desc">${p.desc}</div>
+            <div class="product-footer">
+              <div class="product-price">₹${p.price.toLocaleString('en-IN')}</div>
+              <button class="add-btn" onclick="addToCart('${p.id}','${sportId}')"><i class="fas fa-plus"></i> Add</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+      ps.classList.remove('hidden');
+      ps.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function goBack() {
+      document.getElementById('products-section').classList.add('hidden');
+      document.querySelectorAll('.sport-card').forEach(c => c.classList.remove('active'));
+      document.querySelector('.section').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    /* ========================= CART ========================= */
+    function addToCart(productId, sportId) {
+      const p     = productsData[sportId].find(x => x.id === productId);
+      const icon  = sportsData.find(s => s.id === sportId)?.icon || 'fas fa-shopping-bag';
+      const exist = cart.find(c => c.id === productId);
+      if (exist) { exist.qty++; }
+      else        { cart.push({ ...p, qty: 1, sport: sportId, icon }); }
+      updateCartUI();
+      showToast(`${p.name} added to cart!`);
+    }
+
+    function removeFromCart(id) {
+      cart = cart.filter(c => c.id !== id);
+      updateCartUI();
+    }
+
+    function changeQty(id, delta) {
+      const item = cart.find(c => c.id === id);
+      if (!item) return;
+      item.qty += delta;
+      if (item.qty <= 0) removeFromCart(id);
+      else updateCartUI();
+    }
+
+    function updateCartUI() {
+      const total = cart.reduce((s, c) => s + c.price * c.qty, 0);
+      const count = cart.reduce((s, c) => s + c.qty, 0);
+      document.getElementById('cart-count').textContent = count;
+      document.getElementById('cart-total').textContent = '₹' + total.toLocaleString('en-IN');
+      const ci = document.getElementById('cart-items');
+      if (cart.length === 0) {
+        ci.innerHTML = `
+          <div class="empty-cart">
+            <div class="ec-icon"><i class="fas fa-shopping-cart"></i></div>
+            <p>Your cart is empty.<br>Add some gear!</p>
+          </div>`;
+      } else {
+        ci.innerHTML = cart.map(item => `
+          <div class="cart-item">
+            <div class="ci-icon"><i class="${item.icon}"></i></div>
+            <div class="ci-info">
+              <div class="ci-name">${item.name}</div>
+              <div class="ci-price">₹${(item.price * item.qty).toLocaleString('en-IN')}</div>
+              <div class="ci-qty">
+                <button class="qty-btn" onclick="changeQty('${item.id}',-1)">−</button>
+                <span class="qty-val">${item.qty}</span>
+                <button class="qty-btn" onclick="changeQty('${item.id}',+1)">+</button>
+              </div>
+            </div>
+            <button class="rm-btn" onclick="removeFromCart('${item.id}')"><i class="fas fa-trash"></i></button>
+          </div>
+        `).join('');
+      }
+      document.getElementById('summary-item-count').textContent = `${count} item${count === 1 ? '' : 's'}`;
+      document.querySelectorAll('.order-btn').forEach(btn => btn.disabled = cart.length === 0);
+    }
+
+    function toggleCart() {
+      document.getElementById('cart-overlay').classList.toggle('open');
+    }
+
+    function handleOverlayClick(e) {
+      if (e.target === document.getElementById('cart-overlay')) toggleCart();
+    }
+
+    function getCurrentLocation() {
+      showToast('Location lookup is coming soon.');
+    }
+
+    /* ========================= ORDER ========================= */
+    async function placeOrder() {
+      if (cart.length === 0) return;
+      const address = document.getElementById('delivery-address').value.trim();
+      const phone   = document.getElementById('phone-number').value.trim();
+      const payment = document.getElementById('payment-method').value;
+      if (!address) { showToast('Please enter a delivery address.'); return; }
+      if (!phone) { showToast('Please enter your phone number.'); return; }
+      const fb    = window._fb;
+      const total = cart.reduce((s, c) => s + c.price * c.qty, 0);
+      const orderData = {
+        userId:    currentUser ? currentUser.uid   : 'guest',
+        email:     currentUser ? currentUser.email : 'guest',
+        phone,
+        address,
+        paymentMethod: payment,
+        items:     cart.map(c => ({ id: c.id, name: c.name, price: c.price, qty: c.qty })),
+        total,
+        status:    'placed',
+        createdAt: fb ? fb.serverTimestamp() : new Date().toISOString(),
+      };
+      try {
+        if (fb && currentUser) {
+          await fb.addDoc(fb.collection(fb.db, 'orders'), orderData);
+        }
+      } catch (e) {
+        console.warn('Firestore write failed (check rules):', e.message);
+      }
+      cart = [];
+      updateCartUI();
+      toggleCart();
+      document.getElementById('order-success').classList.add('open');
+    }
+
+    function closeSuccess() {
+      document.getElementById('order-success').classList.remove('open');
+    }
+
+    /* ========================= TOAST ========================= */
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+  </script>
+
+  <!-- ================================================================
+       FOOTER
+       ================================================================ -->
+  <footer>
+    <p>&copy; 2026 SportZone. All rights reserved. | Made with <i class="fas fa-heart" style="color: #e05c1a;"></i> for sports enthusiasts</p>
+  </footer>
+
+</body>
+</html>
